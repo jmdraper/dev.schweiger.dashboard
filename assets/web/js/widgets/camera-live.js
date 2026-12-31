@@ -199,7 +199,6 @@ export function mountCameraLive({ body, widget }) {
     if (!isFullscreen() && !live && !fullscreen.contains(event.target)) return;
     if (FILLS_PAGE) {
       frame.togglePopover();
-      onFullscreenChange();
     } else if (isFullscreen()) {
       if (document.exitFullscreen) document.exitFullscreen().catch(() => {});
       else document.webkitExitFullscreen?.();
@@ -207,6 +206,8 @@ export function mountCameraLive({ body, widget }) {
     else if (frame.webkitRequestFullscreen) frame.webkitRequestFullscreen();
     else player.webkitEnterFullscreen?.();
   });
+  // A highlight can close it too.
+  if (FILLS_PAGE) frame.addEventListener('toggle', onFullscreenChange);
   document.addEventListener('fullscreenchange', onFullscreenChange);
   document.addEventListener('webkitfullscreenchange', onFullscreenChange);
   frame.append(player, overlay, fullscreen);
