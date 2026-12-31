@@ -495,8 +495,9 @@ dialog.timeline-dialog::backdrop { background: rgb(0 0 0 / 0.5); }
 .camera-live:fullscreen video, .camera-live:-webkit-full-screen video { width: 100%; height: 100%; aspect-ratio: auto; object-fit: contain; }
 /* Filling the page on an iPad or iPhone; its place on the board stays open meanwhile. */
 :where(.camera-live[popover]) { display: block; inset: auto; width: auto; height: auto; margin: 0; padding: 0; border: 0; color: inherit; }
-.camera-live:popover-open { position: fixed; inset: 0; width: 100%; height: 100%; max-width: none; max-height: none; border-radius: 0; background: #000000; touch-action: none; }
+.camera-live:popover-open { position: fixed; inset: 0; width: 100%; height: 100%; max-width: none; max-height: none; border-radius: 0; background: #000000; touch-action: none; visibility: visible; }
 .camera-live:popover-open :is(video, .camera-still) { width: 100%; height: 100%; aspect-ratio: auto; object-fit: contain; }
+.highlight.is-fullscreen .camera-live { touch-action: none; }
 .widget-body:has(> .camera-live:popover-open) { aspect-ratio: 16 / 9; }
 .energy-prices .prices-now { font-size: 28px; font-weight: 700; font-variant-numeric: tabular-nums; }
 .prices-bars { display: flex; align-items: flex-end; gap: 2px; height: 90px; margin: 14px 0 8px; }

@@ -46,6 +46,8 @@ function drop() {
   const { section, live, placeholder, cleanup } = shown;
   shown = null;
   state.highlighted = null;
+  // A camera swiped to from this one goes with it.
+  for (const over of document.querySelectorAll('.camera-live.is-over-highlight:popover-open')) over.hidePopover();
   resizes.unobserve(section);
   closeButton.remove();
   if (section.matches(':popover-open')) section.hidePopover();
