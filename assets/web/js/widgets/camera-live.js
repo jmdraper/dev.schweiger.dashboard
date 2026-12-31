@@ -13,7 +13,7 @@
 import { findDevice } from '../devices.js';
 import { el, note } from '../dom.js';
 import { COLLAPSE_ICON, EXPAND_ICON } from '../icons.js';
-import { isLetSleep } from '../kiosk.js';
+import { doCamerasRest } from '../kiosk.js';
 import { state } from '../state.js';
 
 const KEEP_ALIVE = 30_000; // Homey drops a stream after two minutes without one.
@@ -194,17 +194,18 @@ export function mountCameraLive({ body, widget }) {
   const player = el('video');
   player.muted = true;
   player.playsInline = true;
-  player.autoplay = true;
-  // Safari keeps the screen on while a live picture plays, muted or not, except in a player that loops (which means
-  // nothing for a stream). It looks again when the player starts playing.
-  player.loop = isLetSleep();
-  const onMaySleep = ({ detail }) => {
-    player.loop = detail;
-    if (player.paused) return;
-    player.pause();
-    player.play().catch(() => {});
+  // Safari keeps the screen on while a live picture plays, muted or not, so it pauses while the screen may sleep. The
+  // stream goes on, so it is live again at once.
+  let resting = doCamerasRest();
+  player.autoplay = !resting;
+  const onRest = ({ detail }) => {
+    resting = detail;
+    player.autoplay = !resting;
+    if (resting) player.pause();
+    else if (player.srcObject != null) player.play().catch(() => {});
+    if (shared != null) showStatus(shared.status);
   };
-  document.addEventListener('may-sleep', onMaySleep);
+  document.addEventListener('cameras-rest', onRest);
   // A fresh snapshot to show until the stream plays. Not when the stream is already live for another widget: its next
   // frame is a moment away, and the large snapshot would load and draw first on a slow device.
   const snapshot = device.images?.find((image) => image.type === 'camera')?.imageObj?.url;
@@ -272,7 +273,8 @@ export function mountCameraLive({ body, widget }) {
   frame.append(player, still, overlay, fullscreen);
   body.append(frame);
 
-  const showStatus = (text) => {
+  const showStatus = (streamStatus) => {
+    const text = streamStatus || (resting ? 'Paused' : '');
     status.textContent = text || 'Live';
     status.classList.toggle('is-live', !text);
     // Anything but "Live" stays; it says why there is no picture.
@@ -288,7 +290,7 @@ export function mountCameraLive({ body, widget }) {
       keepLastFrame();
     } else if (player.srcObject !== stream) {
       player.srcObject = stream;
-      player.play().catch(() => {});
+      if (!resting) player.play().catch(() => {});
     }
     showStatus(text);
   };
@@ -312,7 +314,7 @@ export function mountCameraLive({ body, widget }) {
   }
   return () => {
     clearTimeout(hideTimer);
-    document.removeEventListener('may-sleep', onMaySleep);
+    document.removeEventListener('cameras-rest', onRest);
     document.removeEventListener('fullscreenchange', onFullscreenChange);
     document.removeEventListener('webkitfullscreenchange', onFullscreenChange);
     unsubscribe?.();
