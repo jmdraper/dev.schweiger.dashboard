@@ -17,6 +17,7 @@ import { state } from '../state.js';
 
 const KEEP_ALIVE = 30_000; // Homey drops a stream after two minutes without one.
 const RETRY = 10_000;
+const OVERLAY_SHOWN = 4000; // How long the name and buttons stay over a live picture.
 
 // video id → shared stream, while any widget shows it.
 const streams = new Map();
@@ -162,6 +163,7 @@ export function mountCameraLive({ body, widget }) {
   const snapshot = device.images?.find((image) => image.type === 'camera')?.imageObj?.url;
   if (snapshot && streams.get(videoId)?.status !== '') player.poster = `${state.client.base}${snapshot}?v=${Date.now()}`;
   // Like the app: the name and the stream's title over the picture, a red "Live" once it plays, a full-screen button.
+  // A few seconds later only the picture is left; a tap or the mouse brings them back.
   const overlay = el('div', 'camera-overlay');
   overlay.append(el('div', 'camera-name', `${widget.title ?? device.name} - ${video.title ?? 'Live'}`));
   const status = el('button', 'camera-status');
@@ -171,9 +173,19 @@ export function mountCameraLive({ body, widget }) {
   fullscreen.type = 'button';
   // The same button leaves full screen again: a kiosk has no Esc key.
   const isFullscreen = () => (document.fullscreenElement ?? document.webkitFullscreenElement) === frame;
+  let live = false;
+  let hideTimer = null;
+  const showOverlay = () => {
+    clearTimeout(hideTimer);
+    frame.classList.remove('is-bare');
+    if (live) hideTimer = setTimeout(() => frame.classList.add('is-bare'), OVERLAY_SHOWN);
+  };
+  frame.addEventListener('click', showOverlay);
+  frame.addEventListener('pointermove', (event) => event.pointerType === 'mouse' && showOverlay());
   const onFullscreenChange = () => {
     fullscreen.innerHTML = isFullscreen() ? COLLAPSE_ICON : EXPAND_ICON;
     fullscreen.setAttribute('aria-label', isFullscreen() ? 'Exit full screen' : 'Full screen');
+    showOverlay();
   };
   onFullscreenChange();
   fullscreen.addEventListener('click', () => {
@@ -192,6 +204,10 @@ export function mountCameraLive({ body, widget }) {
   const showStatus = (text) => {
     status.textContent = text || 'Live';
     status.classList.toggle('is-live', !text);
+    // Anything but "Live" stays; it says why there is no picture.
+    if (live === !text) return;
+    live = !text;
+    showOverlay();
   };
   let shared = null;
   let unsubscribe = null;
@@ -216,6 +232,7 @@ export function mountCameraLive({ body, widget }) {
     play();
   }
   return () => {
+    clearTimeout(hideTimer);
     document.removeEventListener('fullscreenchange', onFullscreenChange);
     document.removeEventListener('webkitfullscreenchange', onFullscreenChange);
     unsubscribe?.();
