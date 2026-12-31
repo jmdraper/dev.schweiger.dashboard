@@ -12,7 +12,7 @@ import { initKiosk, isKiosk, kioskHome, resetIdle, screenState, setKiosk, settle
 import { createPairing } from './pairing.js';
 import { createRealtime, loadScript } from './realtime.js';
 import { redrawWidgets, renderDashboard, updateBoard } from './render.js';
-import { registerScreen, screenId, watchScreen } from './screen.js';
+import { registerScreen, reportTouch, screenId, watchScreen } from './screen.js';
 import { STORAGE_KEY, params, state } from './state.js';
 import { checkForUpdate, watchUpdates } from './updates.js';
 import { loadWidgetModes, watchWidgetModes } from './widget-modes.js';
@@ -367,7 +367,7 @@ async function boot() {
   }
 }
 
-initKiosk({ onHold: openUnlock, onIdle: kioskIdle });
+initKiosk({ onHold: openUnlock, onIdle: kioskIdle, onTouch: reportTouch });
 initFit();
 initEditMode();
 boot();

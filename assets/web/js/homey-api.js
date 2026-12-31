@@ -3,7 +3,8 @@
 export function createClient({ homeyUrl, token }) {
   const base = homeyUrl.trim().replace(/\/+$/, '');
 
-  async function api(method, path, body) {
+  // options: more for fetch(), e.g. keepalive.
+  async function api(method, path, body, options) {
     const hasBody = body != null && method !== 'GET';
     const response = await fetch(base + path, {
       method,
@@ -12,6 +13,7 @@ export function createClient({ homeyUrl, token }) {
         ...(hasBody ? { 'Content-Type': 'application/json' } : {}),
       },
       body: hasBody ? JSON.stringify(body) : undefined,
+      ...options,
     });
     const text = await response.text();
     let data = null;

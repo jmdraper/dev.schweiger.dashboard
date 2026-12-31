@@ -97,15 +97,18 @@ export function settleKioskHome() {
   }
 }
 
-// onHold: the dashboard name was held. onIdle: nobody touched the tablet for two minutes.
-export function initKiosk({ onHold, onIdle }) {
+// onHold: the dashboard name was held. onIdle: nobody touched the tablet for two minutes. onTouch: every touch, also
+// outside kiosk mode.
+export function initKiosk({ onHold, onIdle, onTouch }) {
+  const touched = () => {
+    lastTouch = Date.now();
+    onTouch();
+  };
   kiosk = readStored() ?? (params.has('kiosk') ? { home: null } : null);
   apply();
 
   for (const type of ['pointerdown', 'keydown', 'wheel']) {
-    addEventListener(type, () => {
-      lastTouch = Date.now();
-    }, { capture: true, passive: true });
+    addEventListener(type, touched, { capture: true, passive: true });
   }
   // The events during which Safari lets a page keep the screen on.
   for (const type of ['click', 'touchend', 'keydown']) {
@@ -115,7 +118,7 @@ export function initKiosk({ onHold, onIdle }) {
   // (later taps in the same frame stay invisible).
   addEventListener('blur', () => {
     if (document.activeElement?.tagName !== 'IFRAME') return;
-    lastTouch = Date.now();
+    touched();
     keepScreenOn();
   });
   document.addEventListener('visibilitychange', keepScreenOn);
