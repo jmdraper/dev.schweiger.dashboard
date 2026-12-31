@@ -84,6 +84,7 @@ function drawInsights(wrap, log, entries) {
     units: isBoolean ? null : log.units,
     xTicks: timeTicks(start, end),
     stepped: isBoolean,
+    height: parseFloat(getComputedStyle(wrap).getPropertyValue('--chart-height')) || undefined, // Set in widgets.css.
     formatValue: (value) => `${describe(value)}${log.units && !isBoolean ? ` ${log.units}` : ''}`,
     ariaLabel: `${log.title}, ${log.ownerName}`,
   });

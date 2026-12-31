@@ -107,12 +107,13 @@ html.kiosk, .kiosk body { overscroll-behavior: none; }
 /* Above phone size: the number of columns that brings their width closest to 440px. Only the first of each screen is a
    place to stop, which :nth-child can't take from a variable, so each number has its own rules. */
 @media (min-width: 761px) {
-  .board { --column-width: calc((100% - (var(--columns) - 1) * 24px) / var(--columns)); }
+  .bar { padding-inline: 32px; }
+  .board { --column-width: calc((100% - (var(--columns) - 1) * 32px) / var(--columns)); gap: 32px; padding-inline: 32px; scroll-padding-inline: 32px; }
   .column { scroll-snap-stop: always; }
   /* A screen's width from its first column on, so the last screen starts at its own first column too when it is only
      part filled. The first screen needs none, which keeps a few columns centred. */
   .column:not(:first-child) { position: relative; }
-  .column:not(:first-child)::after { content: ""; position: absolute; top: 0; left: 0; width: calc(var(--columns) * 100% + (var(--columns) - 1) * 24px + 16px); height: 1px; pointer-events: none; }
+  .column:not(:first-child)::after { content: ""; position: absolute; top: 0; left: 0; width: calc(var(--columns) * 100% + (var(--columns) - 1) * 32px + 32px); height: 1px; pointer-events: none; }
 }
 @media (761px <= width < 1168px) { .board { --columns: 2; } .column:not(:nth-child(2n + 1)) { scroll-snap-align: none; } .column:not(:nth-child(2n + 1))::after { content: none; } }
 @media (1168px <= width < 1632px) { .board { --columns: 3; } .column:not(:nth-child(3n + 1)) { scroll-snap-align: none; } .column:not(:nth-child(3n + 1))::after { content: none; } }
@@ -130,6 +131,12 @@ html.kiosk, .kiosk body { overscroll-behavior: none; }
 .column:last-child { margin-right: auto; }
 .widget { min-width: 0; }
 .widget-title { margin: 0 0 12px; font-size: 24px; font-weight: 700; letter-spacing: -0.01em; }
+/* Above phone size, spaced like the Homey app on an iPad: widgets close together, with more room above a title. */
+@media (min-width: 761px) {
+  .column { gap: 16px; }
+  .widget-title { font-size: 20px; line-height: 24px; }
+  .widget:not(:first-child) > .widget-title { margin-top: 12px; }
+}
 
 .note { color: var(--text-secondary); padding: 8px 2px; font-size: 14px; }
 .note.is-error { color: var(--danger); }
