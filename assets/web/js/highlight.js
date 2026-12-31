@@ -11,6 +11,7 @@ import { APP_ID, servedByHomey } from './config.js';
 import { loadData } from './data.js';
 import { $, el } from './dom.js';
 import { CLOSE_ICON } from './icons.js';
+import { keepOnForHighlight } from './kiosk.js';
 import { subscribe } from './realtime.js';
 import { drawnWidget, holdBoard, renderWidget } from './render.js';
 import { screenId } from './screen.js';
@@ -152,6 +153,7 @@ export async function showHighlight() {
 }
 
 function setCurrent(highlight) {
+  if (highlight != null && highlight.id !== current?.id) keepOnForHighlight();
   current = highlight ?? null;
   showHighlight();
 }
