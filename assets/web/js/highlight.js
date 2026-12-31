@@ -121,6 +121,10 @@ export async function showHighlight() {
 
   drop();
   if (live) {
+    // A camera in it that is already full screen would end up behind the backdrop, or in front of the close button.
+    for (const open of live.querySelectorAll('.camera-live:popover-open')) open.hidePopover();
+    if (live.contains(document.fullscreenElement)) await document.exitFullscreen().catch(() => {});
+    if (run !== generation) return;
     const placeholder = el('div');
     placeholder.style.height = getComputedStyle(live).height;
     live.before(placeholder);
