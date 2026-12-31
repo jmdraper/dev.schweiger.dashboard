@@ -2,9 +2,9 @@
 
 import { lightHex, lightMode } from '../color.js';
 import { requireData } from '../data.js';
-import { deviceIcon, deviceStatus, isClass, lockState, quickActionCapability, setCapability, watchDevice } from '../devices.js';
+import { deviceIcon, deviceStatus, hasState, isClass, lockState, quickActionCapability, setCapability, watchDevice } from '../devices.js';
 import { el, note, pulse, toast } from '../dom.js';
-import { PLAY_ICON, POWER_ICON } from '../icons.js';
+import { PLAY_ICON, POWER_ICON, PRESS_ICON } from '../icons.js';
 import { openDeviceSheet, sheetComponents } from '../sheets/device-sheet.js';
 import { moodOrb } from '../mood-orb.js';
 import { state } from '../state.js';
@@ -46,20 +46,22 @@ export function renderDeviceGrid(body, devices) {
     const status = el('span', 'device-status');
     tile.append(icon, name, status);
 
+    // Like tiles without a button, one that only presses is always lit: it can't be off.
+    const quickAction = quickActionCapability(device);
+    const pressOnly = quickAction != null && !hasState(quickAction);
     let power = null;
-    if (quickActionCapability(device)) {
+    if (quickAction == null || pressOnly) tile.classList.add('is-filled');
+    if (quickAction) {
       power = el('button', 'power');
       power.type = 'button';
-      power.innerHTML = POWER_ICON;
+      power.innerHTML = pressOnly ? PRESS_ICON : POWER_ICON;
       tile.append(power);
       power.addEventListener('click', () => {
         const quick = quickActionCapability(device);
         if (quick == null || device.available === false) return;
         pulse(power);
-        setCapability(device, device.ui.quickAction, !quick.value, update);
+        setCapability(device, device.ui.quickAction, pressOnly || !quick.value, update);
       });
-    } else {
-      tile.classList.add('is-filled');
     }
 
     // Tapping the tile (not its power button) opens the device controls, like in the app.
@@ -93,7 +95,8 @@ export function renderDeviceGrid(body, devices) {
       status.textContent = deviceStatus(device);
       if (power) {
         power.disabled = device.available === false;
-        power.setAttribute('aria-label', `${quick?.value ? 'Turn off' : 'Turn on'} ${device.name}`);
+        const action = quick?.value ? 'Turn off' : 'Turn on';
+        power.setAttribute('aria-label', `${pressOnly ? 'Press' : action} ${device.name}`);
       }
     }
     update();

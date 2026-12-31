@@ -85,12 +85,15 @@ export function deviceIcon(device, className) {
   return icon;
 }
 
+// A button (write-only) has no state: every press sends true, and nothing to toggle.
+export const hasState = (capability) => capability.getable !== false;
+
 // Keeps the shared device object current; every widget showing the device re-renders from it.
 export function watchDevice(device, update) {
   return subscribe(`homey:device:${device.id}`, 'capability', ({ capabilityId, value }) => {
     const capability = device.capabilitiesObj?.[capabilityId];
     if (capability == null) return;
-    capability.value = value;
+    if (hasState(capability)) capability.value = value;
     update(capabilityId);
   });
 }
@@ -112,6 +115,10 @@ export async function putCapability(device, capabilityId, value) {
 // Shows the new value immediately and rolls back if Homey rejects it.
 export async function setCapability(device, capabilityId, value, update) {
   const capability = device.capabilitiesObj?.[capabilityId];
+  if (capability && !hasState(capability)) {
+    await putCapability(device, capabilityId, value);
+    return;
+  }
   const previous = capability?.value;
   if (capability) capability.value = value;
   update();
