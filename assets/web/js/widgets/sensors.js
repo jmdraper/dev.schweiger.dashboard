@@ -34,7 +34,7 @@ export function sensorStyle(capabilityId, value) {
   };
 }
 
-function formatSensorValue(capability) {
+export function formatSensorValue(capability) {
   const { value } = capability;
   if (value == null) return '–';
   if (typeof value === 'boolean') return value ? 'Yes' : 'No';
