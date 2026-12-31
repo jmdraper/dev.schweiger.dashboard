@@ -28,6 +28,45 @@ const OVERLAY_SHOWN = 4000; // How long the name and buttons stay over a live pi
 // instead (as a popover, above everything else).
 const FILLS_PAGE = navigator.maxTouchPoints > 0 && 'GestureEvent' in window && 'showPopover' in HTMLElement.prototype;
 
+const SWIPE = 60; // How far a finger moves sideways to switch cameras,
+const SLIDE = 220; // and how long the next one takes to slide in.
+
+// The drawn cameras: frame → { videoId, start }.
+const cameras = new Map();
+let sliding = false;
+let swipedAt = 0;
+
+// A highlight shows a camera full screen too, without it being a full-screen popover itself.
+const isHighlighted = (frame) => frame.closest('.highlight.is-fullscreen') != null;
+
+// Full screen, a swipe shows the dashboard's next (1) or previous (-1) camera, round and round.
+async function switchCamera(frame, step) {
+  const byVideo = new Map();
+  for (const candidate of document.querySelectorAll('.camera-live')) {
+    const videoId = cameras.get(candidate)?.videoId;
+    if (videoId == null) continue;
+    // Of two widgets with the same camera, the one on screen counts.
+    if (!byVideo.has(videoId) || candidate === frame || isHighlighted(candidate)) byVideo.set(videoId, candidate);
+  }
+  const order = [...byVideo.values()];
+  if (sliding || order.length < 2) return;
+  const next = order[(order.indexOf(frame) + step + order.length) % order.length];
+  sliding = true;
+  const slide = (target, from, to) => target.animate({ translate: [from, to] }, { duration: SLIDE, easing: 'ease-out' }).finished.catch(() => {});
+  if (isHighlighted(next)) {
+    // It is still there, underneath.
+    await slide(frame, '0', `${step * -100}%`);
+  } else {
+    cameras.get(next).start();
+    // Closes with the highlight (highlight.js).
+    next.classList.toggle('is-over-highlight', isHighlighted(frame) || frame.classList.contains('is-over-highlight'));
+    next.showPopover();
+    await slide(next, `${step * 100}%`, '0');
+  }
+  if (frame.matches(':popover-open')) frame.hidePopover();
+  sliding = false;
+}
+
 // video id → shared stream, while any widget shows it.
 const streams = new Map();
 
@@ -256,8 +295,10 @@ export function mountCameraLive({ body, widget }) {
   // A tap on a live picture (or the button, live or not) opens it full screen; there, a tap anywhere returns to the
   // dashboard: a kiosk has no Esc key.
   frame.addEventListener('click', (event) => {
+    if (Date.now() - swipedAt < 400) return; // The end of a swipe, not a tap.
     if (!isFullscreen() && !live && !fullscreen.contains(event.target)) return;
     if (FILLS_PAGE) {
+      frame.classList.remove('is-over-highlight');
       frame.togglePopover();
     } else if (isFullscreen()) {
       if (document.exitFullscreen) document.exitFullscreen().catch(() => {});
@@ -266,6 +307,23 @@ export function mountCameraLive({ body, widget }) {
     else if (frame.webkitRequestFullscreen) frame.webkitRequestFullscreen();
     else player.webkitEnterFullscreen?.();
   });
+  if (FILLS_PAGE) {
+    let start = null;
+    frame.addEventListener('pointerdown', (event) => {
+      if (event.isPrimary) start = isFullscreen() || isHighlighted(frame) ? event : null;
+      else start = null; // Two fingers aren't a swipe.
+    });
+    frame.addEventListener('pointercancel', () => { start = null; });
+    frame.addEventListener('pointerup', (event) => {
+      if (start == null) return;
+      const across = event.clientX - start.clientX;
+      const along = event.clientY - start.clientY;
+      start = null;
+      if (Math.abs(across) < SWIPE || Math.abs(across) < 2 * Math.abs(along)) return;
+      swipedAt = Date.now();
+      switchCamera(frame, across < 0 ? 1 : -1);
+    });
+  }
   // A highlight can close it too.
   if (FILLS_PAGE) frame.addEventListener('toggle', onFullscreenChange);
   document.addEventListener('fullscreenchange', onFullscreenChange);
@@ -307,12 +365,14 @@ export function mountCameraLive({ body, widget }) {
     event.stopPropagation();
     play();
   });
+  cameras.set(frame, { videoId, start: () => unsubscribe ?? play() });
   if (widget.data?.autoplay === false) {
     showStatus('Play live video');
   } else {
     play();
   }
   return () => {
+    cameras.delete(frame);
     clearTimeout(hideTimer);
     document.removeEventListener('cameras-rest', onRest);
     document.removeEventListener('fullscreenchange', onFullscreenChange);
