@@ -16,7 +16,11 @@ import { COLLAPSE_ICON, EXPAND_ICON } from '../icons.js';
 import { state } from '../state.js';
 
 const KEEP_ALIVE = 30_000; // Homey drops a stream after two minutes without one.
-const RETRY = 10_000;
+const RETRIES = [1500, 4000, 10_000]; // The wait before each new attempt; the last one repeats.
+const STEADY = 30_000; // A stream that ran this long starts over with the shortest wait.
+const GRACE = 8000; // How long a disconnected stream may take to recover by itself, as it nearly always does.
+const NOTICE = 1500; // How long before that is worth mentioning.
+const WEAK = 'Weak signal…';
 
 // video id → shared stream, while any widget shows it.
 const streams = new Map();
@@ -51,6 +55,10 @@ function liveStream(videoId) {
   let pc = null;
   let keepAlive = null;
   let retry = null;
+  let grace = null;
+  let notice = null;
+  let attempts = 0;
+  let startedAt = 0;
   const dataChannel = wantsDataChannel(videoId);
   const api = (path, payload) => state.client.api('POST', `/api/manager/videos/video/${videoId}${path}`, payload);
   const emit = () => listeners.forEach((listener) => listener(shared));
@@ -61,20 +69,38 @@ function liveStream(videoId) {
 
   function stop() {
     clearInterval(keepAlive);
-    clearTimeout(retry);
+    for (const timer of [retry, grace, notice]) clearTimeout(timer);
+    // The widgets keep their last frame, so they are told before the picture goes.
+    shared.stream = null;
+    emit();
     pc?.close();
     pc = null;
-    shared.stream = null;
   }
 
   function retryLater(message) {
     stop();
     showStatus(message);
-    if (listeners.size > 0 && document.visibilityState === 'visible') retry = setTimeout(start, RETRY);
+    if (Date.now() - startedAt > STEADY) attempts = 0;
+    const wait = RETRIES[Math.min(attempts, RETRIES.length - 1)];
+    attempts += 1;
+    if (listeners.size > 0 && document.visibilityState === 'visible') retry = setTimeout(start, wait);
+  }
+
+  // "disconnected" is often over within a second and the stream goes on, while a new one waits for a keyframe.
+  function rideOut() {
+    const before = shared.status;
+    notice = setTimeout(() => showStatus(WEAK), NOTICE);
+    grace = setTimeout(() => retryLater('Reconnecting…'), GRACE);
+    return () => {
+      clearTimeout(notice);
+      clearTimeout(grace);
+      if (shared.status === WEAK) showStatus(before);
+    };
   }
 
   async function start() {
     stop();
+    startedAt = Date.now();
     showStatus('Connecting…');
     const connection = new RTCPeerConnection();
     pc = connection;
@@ -93,9 +119,15 @@ function liveStream(videoId) {
       }
       emit();
     });
+    let recovered = null;
     connection.addEventListener('connectionstatechange', () => {
       if (pc !== connection) return;
-      if (connection.connectionState === 'failed' || connection.connectionState === 'disconnected') retryLater('Reconnecting…');
+      if (connection.connectionState === 'failed') retryLater('Reconnecting…');
+      else if (connection.connectionState === 'disconnected') recovered ??= rideOut();
+      else if (connection.connectionState === 'connected') {
+        recovered?.();
+        recovered = null;
+      }
     });
     try {
       const withDataChannel = await dataChannel;
@@ -161,6 +193,22 @@ export function mountCameraLive({ body, widget }) {
   // frame is a moment away, and the large snapshot would load and draw first on a slow device.
   const snapshot = device.images?.find((image) => image.type === 'camera')?.imageObj?.url;
   if (snapshot && streams.get(videoId)?.status !== '') player.poster = `${state.client.base}${snapshot}?v=${Date.now()}`;
+  // The last frame, over the player from when a stream ends until the next one plays.
+  const still = el('canvas', 'camera-still');
+  still.hidden = true;
+  let playing = false;
+  const keepLastFrame = () => {
+    if (!playing || !player.videoWidth) return;
+    playing = false;
+    still.width = player.videoWidth;
+    still.height = player.videoHeight;
+    still.getContext('2d').drawImage(player, 0, 0);
+    still.hidden = false;
+  };
+  player.addEventListener('playing', () => {
+    playing = true;
+    still.hidden = true;
+  });
   // Like the app: the name and the stream's title over the picture, a red "Live" once it plays, a full-screen button.
   const overlay = el('div', 'camera-overlay');
   overlay.append(el('div', 'camera-name', `${widget.title ?? device.name} - ${video.title ?? 'Live'}`));
@@ -186,7 +234,7 @@ export function mountCameraLive({ body, widget }) {
   });
   document.addEventListener('fullscreenchange', onFullscreenChange);
   document.addEventListener('webkitfullscreenchange', onFullscreenChange);
-  frame.append(player, overlay, fullscreen);
+  frame.append(player, still, overlay, fullscreen);
   body.append(frame);
 
   const showStatus = (text) => {
@@ -196,9 +244,11 @@ export function mountCameraLive({ body, widget }) {
   let shared = null;
   let unsubscribe = null;
   const update = ({ stream, status: text }) => {
-    if (player.srcObject !== stream) {
+    if (stream == null) {
+      keepLastFrame();
+    } else if (player.srcObject !== stream) {
       player.srcObject = stream;
-      if (stream) player.play().catch(() => {});
+      player.play().catch(() => {});
     }
     showStatus(text);
   };
