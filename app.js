@@ -118,6 +118,8 @@ const SCREEN_SILENCE = 90 * 1000;
 const SLEEP_SETTLE = 5 * 1000;
 const KEY_ACCEPTED = 10 * 60 * 1000;
 const MAX_SLEEP_MINUTES = 24 * 60;
+// The "Keep screen on" card holds for this long, unless it runs again.
+const KEEP_ON = 30 * 60 * 1000;
 const validScreenId = (id) => typeof id === 'string' && /^[\w-]{8,64}$/.test(id);
 const cleanName = (name) => (typeof name === 'string' && name.trim() !== '' ? name.trim().slice(0, 60) : null);
 
@@ -443,7 +445,7 @@ module.exports = class DashboardApp extends Homey.App {
       this.highlights.set(id, everywhere);
       this.announceHighlights();
     }
-    return { name: screen.name, sleepMinutes: screen.sleepMinutes ?? 0 };
+    return { name: screen.name, sleepMinutes: screen.sleepMinutes ?? 0, keptOnFor: this.keptOnFor(id) };
   }
 
   // Settings page.
@@ -508,6 +510,7 @@ module.exports = class DashboardApp extends Homey.App {
     this.acceptedKeys = new Map(); // key → until when
     this.screenStates = this.homey.settings.get('screenStates') ?? {}; // screen id → state
     this.screenReports = new Map(); // screen id → { at: the page's time of its last report, timer }
+    this.keptOn = this.homey.settings.get('keptOn') ?? {}; // screen id → since when a flow keeps it on
     this.screenTriggers = {};
     for (const card of ['screen_woke', 'screen_slept', 'screen_touched', 'screen_unresponsive']) {
       const trigger = this.homey.flow.getTriggerCard(card);
@@ -529,13 +532,37 @@ module.exports = class DashboardApp extends Homey.App {
     sleepCard.registerRunListener(({ screen }) => {
       const screenId = this.screenArg(screen);
       this.log(`Let ${this.screenLabel(screenId)} sleep`);
+      this.setKeptOn(screenId, false);
       this.homey.api.realtime('let-sleep', { screenId });
+    });
+
+    // Kept, not only announced: a page that is asleep when the card runs hears it when it reports being visible.
+    const keepOnCard = this.homey.flow.getActionCard('keep_screen_on');
+    keepOnCard.registerArgumentAutocompleteListener('screen', (query) => this.screenChoices(query, 'All screens'));
+    keepOnCard.registerRunListener(({ screen }) => {
+      const screenId = this.screenArg(screen);
+      this.log(`Keep ${this.screenLabel(screenId)} on`);
+      this.setKeptOn(screenId, true);
+      this.homey.api.realtime('keep-on', { screenId, keptOnFor: KEEP_ON });
     });
 
     // One that was awake has the usual time to report again.
     for (const [id, state] of Object.entries(this.screenStates)) {
       if (state === 'awake') this.expectReport(id, 0, SCREEN_SILENCE, 'unknown');
     }
+  }
+
+  setKeptOn(target, on) {
+    for (const id of target === ALL_SCREENS ? Object.keys(this.screens()) : [target]) {
+      if (on) this.keptOn[id] = Date.now();
+      else delete this.keptOn[id];
+    }
+    this.homey.settings.set('keptOn', this.keptOn);
+  }
+
+  // How much longer a flow keeps this screen on, in ms; 0 when none does. Not a time, as the tablet's clock may differ.
+  keptOnFor(id) {
+    return Math.max(0, (this.keptOn[id] ?? 0) + KEEP_ON - Date.now());
   }
 
   // Unless the screen reports before then, it gets this state.
@@ -545,6 +572,7 @@ module.exports = class DashboardApp extends Homey.App {
   }
 
   // Public route. at: the page's own time, as reports can overtake each other (a clock set back a lot doesn't count).
+  // The answer to a visible screen says how much longer a flow keeps it on.
   async reportScreen({ token, id, event, at }) {
     await this.checkKeyOften(token);
     if (!validScreenId(id)) throw new Error('Invalid screen id.');
@@ -563,7 +591,7 @@ module.exports = class DashboardApp extends Homey.App {
     // A beat after silence only means the connection is back; the screen may have been on all along.
     this.setScreenState(id, 'awake', this.screenStates[id] === 'asleep' || event === 'visible');
     if (event === 'touch') this.triggerScreen('screen_touched', id);
-    return {};
+    return { keptOnFor: this.keptOnFor(id) };
   }
 
   setScreenState(id, state, announce = true) {
@@ -585,6 +613,7 @@ module.exports = class DashboardApp extends Homey.App {
     this.screenReports.delete(id);
     delete this.screenStates[id];
     this.homey.settings.set('screenStates', this.screenStates);
+    this.setKeptOn(id, false);
   }
 
   // ----- Show a dashboard (flow card) -----

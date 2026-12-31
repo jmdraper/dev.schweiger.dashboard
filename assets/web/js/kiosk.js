@@ -1,7 +1,8 @@
 // Kiosk mode for wall tablets: the browser always shows one dashboard, chosen once in Settings, without the dashboard
 // menu or the Settings button. It asks the browser to keep the screen on, stray touches don't select or zoom, and a
 // tablet left alone goes back to its dashboard. A screen given idle minutes in the app's settings may sleep once it
-// wasn't touched for that long: the browser no longer keeps it on, and the device's own Auto-Lock does the rest. Pressing and holding the
+// wasn't touched for that long: the browser no longer keeps it on, and the device's own Auto-Lock does the rest. A flow can
+// let it sleep at once, or keep it on for a while whatever the idle minutes. Pressing and holding the
 // dashboard name asks to unlock Settings (approved in the Homey app).
 // Turned on per browser in Settings, or for one address with ?kiosk (and ?dashboard=… to pick the dashboard).
 
@@ -20,6 +21,8 @@ let requestingWakeLock = false;
 let lastTouch = Date.now();
 let lastRealTouch = Date.now(); // Only by hand; lastTouch is also moved on by flows and by going back to the dashboard.
 let maySleep = false; // Let go by the idle time or a flow, until a touch or a new highlight.
+let keptUntil = 0; // A flow keeps the screen on until then, whatever maySleep says; that counts again afterwards. 0: none does.
+let cardRanAt = 0; // When a card about that was last announced, on performance.now()'s clock.
 let camerasRest = false;
 let restTimer = null;
 let highlightedAt = 0;
@@ -50,14 +53,14 @@ function store() {
 // Screen wake lock. Chrome grants it on load; Safari only from the first tap after that, so every tap tries again until
 // it holds. It is lost whenever the page is hidden, and the browser may refuse it (power saving), so it is best effort.
 async function keepScreenOn() {
-  if (!kiosk || maySleep || wakeLock || requestingWakeLock || document.visibilityState !== 'visible' || !('wakeLock' in navigator)) return;
+  if (!kiosk || isLetSleep() || wakeLock || requestingWakeLock || document.visibilityState !== 'visible' || !('wakeLock' in navigator)) return;
   requestingWakeLock = true;
   try {
     const sentinel = await navigator.wakeLock.request('screen');
     sentinel.addEventListener('release', () => {
       if (wakeLock === sentinel) wakeLock = null;
     });
-    if (kiosk && !maySleep) wakeLock = sentinel;
+    if (kiosk && !isLetSleep()) wakeLock = sentinel;
     else sentinel.release();
   } catch {
     // Not now (no tap yet, power saving); the next tap tries again.
@@ -74,16 +77,30 @@ export function screenState() {
 }
 
 function setMaySleep(value) {
-  if (value) {
+  maySleep = value;
+  settleSleep();
+}
+
+function settleSleep() {
+  if (isLetSleep()) {
     wakeLock?.release();
     wakeLock = null;
   }
-  maySleep = value;
-  restCameras(value);
+  restCameras(isLetSleep());
 }
 
 export function isLetSleep() {
-  return maySleep;
+  return maySleep && !isKeptOn();
+}
+
+// By the "Keep screen on" flow card.
+export function isKeptOn() {
+  return keptUntil > Date.now();
+}
+
+// For how much longer, in ms.
+export function keptOnFor() {
+  return Math.max(0, keptUntil - Date.now());
 }
 
 // A playing camera keeps an iPad on by itself, so while the screen may sleep they pause (camera-live.js).
@@ -100,7 +117,30 @@ export function doCamerasRest() {
 
 // The "Let screen sleep" flow card.
 export function letScreenSleep() {
+  cardRanAt = performance.now();
+  keptUntil = 0;
   setMaySleep(true);
+}
+
+// The "Keep screen on" flow card, as the app announces it.
+export function keepScreenOnByFlow(ms) {
+  cardRanAt = performance.now();
+  keepOnFor(ms);
+}
+
+// The app's answer to a report sent at askedAt (performance.now()). One that a card overtook may be out of date.
+export function answeredKeptOn(ms, askedAt) {
+  if (ms != null && askedAt > cardRanAt) keepOnFor(ms);
+}
+
+// For this many ms, or 0 when no flow does (any more). While one does, each answer asks for the wake lock again if it
+// isn't held.
+function keepOnFor(ms) {
+  const before = keptUntil;
+  keptUntil = ms > 0 ? Date.now() + ms : 0;
+  // Nothing changed: cameras playing for a moment after a wake go on.
+  if ((before > 0) !== (keptUntil > 0)) settleSleep();
+  if (keptUntil > 0) keepScreenOn();
 }
 
 // A new highlight is there to be seen, also after a push woke the screen.
@@ -112,11 +152,12 @@ export function keepOnForHighlight() {
 
 // How long until the screen may sleep; null when it is kept on until something else happens.
 export function sleepsIn() {
-  if (!kiosk || !(state.sleepMinutes > 0) || isHighlighted()) return null;
+  if (!kiosk || isKeptOn() || !(state.sleepMinutes > 0) || isHighlighted()) return null;
   return Math.max(0, lastRealTouch + state.sleepMinutes * 60_000 - Date.now());
 }
 
 function checkSleep() {
+  if (keptUntil > 0 && !isKeptOn()) keepOnFor(0);
   // A highlight just announced may still be on its way to the screen.
   if (!maySleep && Date.now() - highlightedAt > SLEEP_CHECK && sleepsIn() === 0) setMaySleep(true);
 }
@@ -186,7 +227,7 @@ export function initKiosk({ onHold, onIdle, onTouch, isHighlightOpen }) {
   document.addEventListener('visibilitychange', () => {
     checkSleep();
     keepScreenOn();
-    if (!maySleep || document.visibilityState !== 'visible') return;
+    if (!isLetSleep() || document.visibilityState !== 'visible') return;
     // It was probably woken for something to be seen: the cameras play for a moment first.
     restCameras(false);
     restTimer = setTimeout(() => restCameras(true), LIVE_AFTER_WAKE);

@@ -1,9 +1,11 @@
 // Screens: each browser keeps a random id of its own, so the app can name it ("Hallway tablet") and flow cards can aim
 // at it. The id survives reloads and Settings → Forget. The name is given when the browser is approved and changed in
 // the app's settings in the Homey app. A browser without storage (private mode) has no id and only follows flow cards
-// aimed at all screens. It also reports whether it is on, for the flow cards about that. Only when served by the app.
+// aimed at all screens. It also reports whether it is on, for the flow cards about that, and learns from the answer
+// whether a flow keeps it on. Only when served by the app.
 
 import { APP_ID, servedByHomey } from './config.js';
+import { answeredKeptOn } from './kiosk.js';
 import { subscribe } from './realtime.js';
 import { STORAGE_KEY, state } from './state.js';
 
@@ -61,22 +63,26 @@ export function browserName() {
 // reconnecting.
 export async function registerScreen() {
   if (!servedByHomey || screenId() == null) return;
+  const askedAt = performance.now();
   try {
-    const { name, sleepMinutes } = await state.client.api('POST', `/api/app/${APP_ID}/screen-hello`, {
+    const { name, sleepMinutes, keptOnFor } = await state.client.api('POST', `/api/app/${APP_ID}/screen-hello`, {
       token: state.client.token, id: screenId(), name: browserName(),
     });
     state.screenName = name;
     state.sleepMinutes = sleepMinutes;
+    answeredKeptOn(keptOnFor, askedAt);
   } catch (error) {
     console.info(`Screen: ${error.message}`);
   }
 }
 
 // keepalive: a report sent while the page is being hidden still gets out.
-function report(event) {
-  return state.client.api('POST', `/api/app/${APP_ID}/screen-state`, {
+async function report(event) {
+  const askedAt = performance.now();
+  const answer = await state.client.api('POST', `/api/app/${APP_ID}/screen-state`, {
     token: state.client.token, id: screenId(), event, at: Date.now(),
   }, { keepalive: true, signal: AbortSignal.timeout(10_000) });
+  answeredKeptOn(answer?.keptOnFor, askedAt);
 }
 
 let watching = false;
