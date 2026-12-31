@@ -1,0 +1,23 @@
+{
+  "title": {
+    "en": "Let screen sleep"
+  },
+  "titleFormatted": {
+    "en": "Let [[screen]] sleep"
+  },
+  "hint": {
+    "en": "Stops keeping that screen (or every open one) on. The device then sleeps after its own Auto-Lock time. Only a tap on the dashboard, or a new highlight, keeps the screen on again."
+  },
+  "args": [
+    {
+      "type": "autocomplete",
+      "name": "screen",
+      "title": {
+        "en": "Screen"
+      },
+      "placeholder": {
+        "en": "All screens"
+      }
+    }
+  ]
+}

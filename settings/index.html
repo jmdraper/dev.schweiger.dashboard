@@ -277,7 +277,7 @@
           return hours < 48 ? hours + ' h ago' : Math.floor(hours / 24) + ' days ago';
         }
 
-        // The screen being renamed: the list isn't redrawn under it until it is saved or cancelled.
+        // The screen being edited: the list isn't redrawn under it until it is saved or cancelled.
         var editing = null;
         var lastScreens = [];
 
@@ -293,7 +293,7 @@
             return;
           }
           lastScreens.forEach(function (screen) {
-            screensNode.appendChild(editing === screen.id ? renameRow(screen) : screenRow(screen));
+            screensNode.appendChild(editing === screen.id ? editRow(screen) : screenRow(screen));
           });
         }
 
@@ -315,7 +315,8 @@
           name.textContent = screen.name;
           var meta = document.createElement('div');
           meta.className = 'homey-text-small';
-          meta.textContent = 'Seen ' + seenAgo(screen.lastSeen);
+          meta.textContent = 'Seen ' + seenAgo(screen.lastSeen)
+            + (screen.sleepMinutes ? ' · May sleep after ' + screen.sleepMinutes + ' min without a touch' : '');
           // Flows store the name they were set up with: Homey shows it until the screen is picked again, but the card
           // finds the screen by its id, so it keeps working.
           if (renamed && renamed.id === screen.id) {
@@ -327,7 +328,7 @@
 
           var buttons = document.createElement('div');
           buttons.className = 'pairing-buttons';
-          buttons.appendChild(smallButton('Rename', false, function () {
+          buttons.appendChild(smallButton('Edit', false, function () {
             editing = screen.id;
             renderScreens(null, true);
           }));
@@ -345,7 +346,7 @@
           return row;
         }
 
-        function renameRow(screen) {
+        function editRow(screen) {
           var row = document.createElement('div');
           row.className = 'screen is-editing';
           var input = document.createElement('input');
@@ -355,26 +356,41 @@
           input.value = screen.name;
           input.setAttribute('aria-label', 'New name for ' + screen.name);
 
+          var sleepLabel = document.createElement('label');
+          sleepLabel.className = 'homey-form-label';
+          sleepLabel.textContent = 'In kiosk mode, let the screen sleep after this many minutes without a touch (0 = never)';
+          var sleep = document.createElement('input');
+          sleep.className = 'homey-form-input';
+          sleep.type = 'number';
+          sleep.min = 0;
+          sleep.max = 1440;
+          sleep.value = screen.sleepMinutes || 0;
+          sleepLabel.htmlFor = sleep.id = 'sleep-minutes';
+
           function stop() {
             editing = null;
             renderScreens(null, true);
           }
           var save = smallButton('Save', true, function () {
-            if (input.value.trim() === screen.name) return stop();
+            var changes = { name: input.value, sleepMinutes: Number(sleep.value) };
+            var newName = input.value.trim() !== screen.name;
+            if (!newName && changes.sleepMinutes === (screen.sleepMinutes || 0)) return stop();
             save.disabled = true;
             save.classList.add('is-loading');
-            Homey.api('PUT', '/screens/' + screen.id, { name: input.value }, function (err, list) {
+            Homey.api('PUT', '/screens/' + screen.id, changes, function (err, list) {
               save.disabled = false;
               save.classList.remove('is-loading');
               if (err) return Homey.alert(err.message || String(err));
-              renamed = { id: screen.id, from: screen.name };
+              if (newName) renamed = { id: screen.id, from: screen.name };
               editing = null;
               renderScreens(list, true);
             });
           });
-          input.addEventListener('keydown', function (event) {
-            if (event.key === 'Enter') save.click();
-            if (event.key === 'Escape') stop();
+          [input, sleep].forEach(function (field) {
+            field.addEventListener('keydown', function (event) {
+              if (event.key === 'Enter') save.click();
+              if (event.key === 'Escape') stop();
+            });
           });
 
           var buttons = document.createElement('div');
@@ -382,6 +398,8 @@
           buttons.appendChild(save);
           buttons.appendChild(smallButton('Cancel', false, stop));
           row.appendChild(input);
+          row.appendChild(sleepLabel);
+          row.appendChild(sleep);
           row.appendChild(buttons);
           setTimeout(function () {
             input.focus();

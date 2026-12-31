@@ -86,7 +86,7 @@
       "method": "GET",
       "path": "/screens"
     },
-    "renameScreen": {
+    "changeScreen": {
       "method": "PUT",
       "path": "/screens/:id"
     },
@@ -97,6 +97,11 @@
     "screenHello": {
       "method": "POST",
       "path": "/screen-hello",
+      "public": true
+    },
+    "reportScreen": {
+      "method": "POST",
+      "path": "/screen-state",
       "public": true
     },
     "userPhotos": {
@@ -159,6 +164,174 @@
           }
         ],
         "id": "highlight_closed"
+      },
+      {
+        "title": {
+          "en": "Screen went to sleep"
+        },
+        "titleFormatted": {
+          "en": "[[screen]] went to sleep"
+        },
+        "hint": {
+          "en": "When the dashboard is no longer showing: the screen went off, or another app or tab is in front of it."
+        },
+        "tokens": [
+          {
+            "name": "screen",
+            "type": "string",
+            "title": {
+              "en": "Screen"
+            },
+            "example": "Hallway tablet"
+          },
+          {
+            "name": "screen_id",
+            "type": "string",
+            "title": {
+              "en": "Screen ID"
+            },
+            "example": "3f2a9c51d07e48b6a1c4e9f07b5d2c86"
+          }
+        ],
+        "args": [
+          {
+            "type": "autocomplete",
+            "name": "screen",
+            "title": {
+              "en": "Screen"
+            },
+            "placeholder": {
+              "en": "Any screen"
+            }
+          }
+        ],
+        "id": "screen_slept"
+      },
+      {
+        "title": {
+          "en": "Screen was touched"
+        },
+        "titleFormatted": {
+          "en": "[[screen]] was touched"
+        },
+        "hint": {
+          "en": "At most once a minute for each screen."
+        },
+        "tokens": [
+          {
+            "name": "screen",
+            "type": "string",
+            "title": {
+              "en": "Screen"
+            },
+            "example": "Hallway tablet"
+          },
+          {
+            "name": "screen_id",
+            "type": "string",
+            "title": {
+              "en": "Screen ID"
+            },
+            "example": "3f2a9c51d07e48b6a1c4e9f07b5d2c86"
+          }
+        ],
+        "args": [
+          {
+            "type": "autocomplete",
+            "name": "screen",
+            "title": {
+              "en": "Screen"
+            },
+            "placeholder": {
+              "en": "Any screen"
+            }
+          }
+        ],
+        "id": "screen_touched"
+      },
+      {
+        "title": {
+          "en": "Screen stopped responding"
+        },
+        "titleFormatted": {
+          "en": "[[screen]] stopped responding"
+        },
+        "hint": {
+          "en": "When a screen that was awake hasn't been heard for a minute and a half, e.g. because its Wi-Fi or battery failed."
+        },
+        "tokens": [
+          {
+            "name": "screen",
+            "type": "string",
+            "title": {
+              "en": "Screen"
+            },
+            "example": "Hallway tablet"
+          },
+          {
+            "name": "screen_id",
+            "type": "string",
+            "title": {
+              "en": "Screen ID"
+            },
+            "example": "3f2a9c51d07e48b6a1c4e9f07b5d2c86"
+          }
+        ],
+        "args": [
+          {
+            "type": "autocomplete",
+            "name": "screen",
+            "title": {
+              "en": "Screen"
+            },
+            "placeholder": {
+              "en": "Any screen"
+            }
+          }
+        ],
+        "id": "screen_unresponsive"
+      },
+      {
+        "title": {
+          "en": "Screen woke up"
+        },
+        "titleFormatted": {
+          "en": "[[screen]] woke up"
+        },
+        "hint": {
+          "en": "When the dashboard is showing again after the screen was off, or after another app or tab was in front of it."
+        },
+        "tokens": [
+          {
+            "name": "screen",
+            "type": "string",
+            "title": {
+              "en": "Screen"
+            },
+            "example": "Hallway tablet"
+          },
+          {
+            "name": "screen_id",
+            "type": "string",
+            "title": {
+              "en": "Screen ID"
+            },
+            "example": "3f2a9c51d07e48b6a1c4e9f07b5d2c86"
+          }
+        ],
+        "args": [
+          {
+            "type": "autocomplete",
+            "name": "screen",
+            "title": {
+              "en": "Screen"
+            },
+            "placeholder": {
+              "en": "Any screen"
+            }
+          }
+        ],
+        "id": "screen_woke"
       }
     ],
     "conditions": [
@@ -185,6 +358,30 @@
           }
         ],
         "id": "highlight_open"
+      },
+      {
+        "title": {
+          "en": "Screen !{{is|isn't}} awake"
+        },
+        "titleFormatted": {
+          "en": "[[screen]] !{{is|isn't}} awake"
+        },
+        "hint": {
+          "en": "Whether that screen (or any screen) is showing the dashboard right now. One that stopped responding doesn't count."
+        },
+        "args": [
+          {
+            "type": "autocomplete",
+            "name": "screen",
+            "title": {
+              "en": "Screen"
+            },
+            "placeholder": {
+              "en": "Any screen"
+            }
+          }
+        ],
+        "id": "screen_awake"
       }
     ],
     "actions": [
@@ -290,6 +487,30 @@
           }
         ],
         "id": "highlight_widget"
+      },
+      {
+        "title": {
+          "en": "Let screen sleep"
+        },
+        "titleFormatted": {
+          "en": "Let [[screen]] sleep"
+        },
+        "hint": {
+          "en": "Stops keeping that screen (or every open one) on. The device then sleeps after its own Auto-Lock time. Only a tap on the dashboard, or a new highlight, keeps the screen on again."
+        },
+        "args": [
+          {
+            "type": "autocomplete",
+            "name": "screen",
+            "title": {
+              "en": "Screen"
+            },
+            "placeholder": {
+              "en": "All screens"
+            }
+          }
+        ],
+        "id": "let_screen_sleep"
       },
       {
         "title": {

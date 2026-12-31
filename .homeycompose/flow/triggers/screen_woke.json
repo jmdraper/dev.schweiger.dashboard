@@ -1,0 +1,41 @@
+{
+  "title": {
+    "en": "Screen woke up"
+  },
+  "titleFormatted": {
+    "en": "[[screen]] woke up"
+  },
+  "hint": {
+    "en": "When the dashboard is showing again after the screen was off, or after another app or tab was in front of it."
+  },
+  "tokens": [
+    {
+      "name": "screen",
+      "type": "string",
+      "title": {
+        "en": "Screen"
+      },
+      "example": "Hallway tablet"
+    },
+    {
+      "name": "screen_id",
+      "type": "string",
+      "title": {
+        "en": "Screen ID"
+      },
+      "example": "3f2a9c51d07e48b6a1c4e9f07b5d2c86"
+    }
+  ],
+  "args": [
+    {
+      "type": "autocomplete",
+      "name": "screen",
+      "title": {
+        "en": "Screen"
+      },
+      "placeholder": {
+        "en": "Any screen"
+      }
+    }
+  ]
+}

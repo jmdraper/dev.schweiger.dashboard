@@ -1,0 +1,41 @@
+{
+  "title": {
+    "en": "Screen was touched"
+  },
+  "titleFormatted": {
+    "en": "[[screen]] was touched"
+  },
+  "hint": {
+    "en": "At most once a minute for each screen."
+  },
+  "tokens": [
+    {
+      "name": "screen",
+      "type": "string",
+      "title": {
+        "en": "Screen"
+      },
+      "example": "Hallway tablet"
+    },
+    {
+      "name": "screen_id",
+      "type": "string",
+      "title": {
+        "en": "Screen ID"
+      },
+      "example": "3f2a9c51d07e48b6a1c4e9f07b5d2c86"
+    }
+  ],
+  "args": [
+    {
+      "type": "autocomplete",
+      "name": "screen",
+      "title": {
+        "en": "Screen"
+      },
+      "placeholder": {
+        "en": "Any screen"
+      }
+    }
+  ]
+}

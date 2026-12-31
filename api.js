@@ -2,8 +2,8 @@
 
 // App API at /api/app/dev.schweiger.dashboard/…
 // Only the routes marked "public" in app.json are reachable without signing in: two let a new browser ask for a
-// code and pick up the API key once its code is approved, three let a dashboard say which screen it is and read and
-// close its widget highlight (saying hello and closing check the dashboard's key). Everything else needs a signed-in Homey session with app control, which the
+// code and pick up the API key once its code is approved, four let a dashboard say which screen it is and whether it
+// is on, and read and close its widget highlight (all but reading check the dashboard's key). Everything else needs a signed-in Homey session with app control, which the
 // settings page in the Homey app has.
 module.exports = {
   async requestPairing({ homey, body }) {
@@ -38,8 +38,8 @@ module.exports = {
     return homey.app.listScreens();
   },
 
-  async renameScreen({ homey, params, body }) {
-    return homey.app.renameScreen(params.id, body ?? {});
+  async changeScreen({ homey, params, body }) {
+    return homey.app.changeScreen(params.id, body ?? {});
   },
 
   async forgetScreen({ homey, params }) {
@@ -48,6 +48,10 @@ module.exports = {
 
   async screenHello({ homey, body }) {
     return homey.app.screenHello(body ?? {});
+  },
+
+  async reportScreen({ homey, body }) {
+    return homey.app.reportScreen(body ?? {});
   },
 
   async getHighlight({ homey, query }) {

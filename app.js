@@ -110,6 +110,14 @@ const validWidgetId = (id) => typeof id === 'string' && /^[\w-]{8,64}$/.test(id)
 const MAX_SCREENS = 50;
 const SEEN_EVERY = 60 * 60 * 1000;
 const ALL_SCREENS = 'all';
+// Whether a screen is on: its page reports becoming visible or hidden, touches, and a beat every half minute. Nothing for
+// this long means it stopped responding. A reload hides and shows the page in one go, so asleep waits a moment. A key
+// Homey accepted is not looked up again for every report.
+const SCREEN_REPORTS = ['visible', 'hidden', 'beat', 'touch'];
+const SCREEN_SILENCE = 90 * 1000;
+const SLEEP_SETTLE = 5 * 1000;
+const KEY_ACCEPTED = 10 * 60 * 1000;
+const MAX_SLEEP_MINUTES = 24 * 60;
 const validScreenId = (id) => typeof id === 'string' && /^[\w-]{8,64}$/.test(id);
 const cleanName = (name) => (typeof name === 'string' && name.trim() !== '' ? name.trim().slice(0, 60) : null);
 
@@ -139,6 +147,7 @@ module.exports = class DashboardApp extends Homey.App {
 
     this.initHighlightCards();
     this.initShowDashboardCard();
+    this.initScreenStates();
   }
 
   // *.homey.homeylocal.com resolves to the Homey on the local network and has a valid HTTPS certificate. A Homey Pro
@@ -332,6 +341,14 @@ module.exports = class DashboardApp extends Homey.App {
     if (scope != null && !grants(scopes, scope)) throw new Error(`This key may not do that (it needs ${scope}).`);
   }
 
+  // For a route a dashboard calls all the time.
+  async checkKeyOften(token) {
+    if (Date.now() < this.acceptedKeys.get(token)) return;
+    this.acceptedKeys.delete(token);
+    await this.checkKey(token);
+    this.acceptedKeys.set(token, Date.now() + KEY_ACCEPTED);
+  }
+
   // ----- User photos (Users widget) -----
 
   // Public route, for a key that may view users: user id → photo address, for the users who have a photo. A browser
@@ -400,7 +417,10 @@ module.exports = class DashboardApp extends Homey.App {
     const screens = this.screens();
     if (screens[id] == null) {
       const oldest = Object.entries(screens).sort(([, a], [, b]) => a.lastSeen - b.lastSeen);
-      for (const [stale] of oldest.slice(0, Math.max(0, oldest.length - MAX_SCREENS + 1))) delete screens[stale];
+      for (const [stale] of oldest.slice(0, Math.max(0, oldest.length - MAX_SCREENS + 1))) {
+        delete screens[stale];
+        this.forgetScreenState(stale);
+      }
     }
     const now = Date.now();
     screens[id] = { name: 'Browser', createdAt: now, lastSeen: now, ...screens[id], ...changes };
@@ -423,7 +443,7 @@ module.exports = class DashboardApp extends Homey.App {
       this.highlights.set(id, everywhere);
       this.announceHighlights();
     }
-    return { name: screen.name };
+    return { name: screen.name, sleepMinutes: screen.sleepMinutes ?? 0 };
   }
 
   // Settings page.
@@ -433,11 +453,17 @@ module.exports = class DashboardApp extends Homey.App {
       .sort((a, b) => a.name.localeCompare(b.name));
   }
 
-  renameScreen(id, { name } = {}) {
-    if (this.screens()[id] == null) throw new Error('This screen is gone.');
-    const clean = cleanName(name);
+  // sleepMinutes: without a touch for this long, the screen may sleep; 0 is never.
+  changeScreen(id, { name, sleepMinutes } = {}) {
+    const screen = this.screens()[id];
+    if (screen == null) throw new Error('This screen is gone.');
+    const clean = cleanName(name ?? screen.name);
     if (clean == null) throw new Error('Give the screen a name.');
-    this.saveScreen(id, { name: clean });
+    const minutes = sleepMinutes ?? screen.sleepMinutes ?? 0;
+    if (!Number.isInteger(minutes) || minutes < 0 || minutes > MAX_SLEEP_MINUTES) {
+      throw new Error(`Give whole minutes, from 0 (never) to ${MAX_SLEEP_MINUTES}.`);
+    }
+    this.saveScreen(id, { name: clean, sleepMinutes: minutes });
     return this.listScreens();
   }
 
@@ -446,6 +472,7 @@ module.exports = class DashboardApp extends Homey.App {
     const screens = this.screens();
     delete screens[id];
     this.homey.settings.set('screens', screens);
+    this.forgetScreenState(id);
     this.announceScreens();
     if (this.highlights.delete(id)) this.announceHighlights();
     return this.listScreens();
@@ -472,6 +499,92 @@ module.exports = class DashboardApp extends Homey.App {
 
   screenLabel(target) {
     return target === ALL_SCREENS ? 'All screens' : this.screens()[target]?.name ?? 'A screen';
+  }
+
+  // ----- Screen state (flow cards): awake, asleep or unknown -----
+
+  // The states are saved, so that a restart of the app neither makes up a change nor misses one.
+  initScreenStates() {
+    this.acceptedKeys = new Map(); // key → until when
+    this.screenStates = this.homey.settings.get('screenStates') ?? {}; // screen id → state
+    this.screenReports = new Map(); // screen id → { at: the page's time of its last report, timer }
+    this.screenTriggers = {};
+    for (const card of ['screen_woke', 'screen_slept', 'screen_touched', 'screen_unresponsive']) {
+      const trigger = this.homey.flow.getTriggerCard(card);
+      trigger.registerArgumentAutocompleteListener('screen', (query) => this.screenChoices(query, 'Any screen'));
+      trigger.registerRunListener(({ screen }, { id }) => screen?.id == null || screen.id === ALL_SCREENS || screen.id === id);
+      this.screenTriggers[card] = trigger;
+    }
+
+    const awakeCard = this.homey.flow.getConditionCard('screen_awake');
+    awakeCard.registerArgumentAutocompleteListener('screen', (query) => this.screenChoices(query, 'Any screen'));
+    awakeCard.registerRunListener(({ screen }) => {
+      const target = this.screenArg(screen);
+      return target === ALL_SCREENS ? Object.values(this.screenStates).includes('awake') : this.screenStates[target] === 'awake';
+    });
+
+    // A one-off nudge like "Show a dashboard".
+    const sleepCard = this.homey.flow.getActionCard('let_screen_sleep');
+    sleepCard.registerArgumentAutocompleteListener('screen', (query) => this.screenChoices(query, 'All screens'));
+    sleepCard.registerRunListener(({ screen }) => {
+      const screenId = this.screenArg(screen);
+      this.log(`Let ${this.screenLabel(screenId)} sleep`);
+      this.homey.api.realtime('let-sleep', { screenId });
+    });
+
+    // One that was awake has the usual time to report again.
+    for (const [id, state] of Object.entries(this.screenStates)) {
+      if (state === 'awake') this.expectReport(id, 0, SCREEN_SILENCE, 'unknown');
+    }
+  }
+
+  // Unless the screen reports before then, it gets this state.
+  expectReport(id, at, wait, state) {
+    this.homey.clearTimeout(this.screenReports.get(id)?.timer);
+    this.screenReports.set(id, { at, timer: this.homey.setTimeout(() => this.setScreenState(id, state), wait) });
+  }
+
+  // Public route. at: the page's own time, as reports can overtake each other (a clock set back a lot doesn't count).
+  async reportScreen({ token, id, event, at }) {
+    await this.checkKeyOften(token);
+    if (!validScreenId(id)) throw new Error('Invalid screen id.');
+    if (!SCREEN_REPORTS.includes(event) || !Number.isFinite(at)) throw new Error('Invalid report.');
+    const screen = this.screens()[id];
+    if (screen == null) return {}; // Forgotten while open; the next load adds it back.
+    if (Date.now() - screen.lastSeen > SEEN_EVERY) this.saveScreen(id, { lastSeen: Date.now() });
+    const late = (this.screenReports.get(id)?.at ?? 0) - at;
+    if (late > 0 && late < SCREEN_SILENCE) return {};
+
+    if (event === 'hidden') {
+      this.expectReport(id, at, SLEEP_SETTLE, 'asleep');
+      return {};
+    }
+    this.expectReport(id, at, SCREEN_SILENCE, 'unknown');
+    // A beat after silence only means the connection is back; the screen may have been on all along.
+    this.setScreenState(id, 'awake', this.screenStates[id] === 'asleep' || event === 'visible');
+    if (event === 'touch') this.triggerScreen('screen_touched', id);
+    return {};
+  }
+
+  setScreenState(id, state, announce = true) {
+    const before = this.screenStates[id];
+    if (before === state || this.screens()[id] == null) return;
+    this.screenStates[id] = state;
+    this.homey.settings.set('screenStates', this.screenStates);
+    this.log(`${this.screenLabel(id)}: ${before ?? 'new'} → ${state}`);
+    if (before == null || !announce) return;
+    this.triggerScreen({ awake: 'screen_woke', asleep: 'screen_slept', unknown: 'screen_unresponsive' }[state], id);
+  }
+
+  triggerScreen(card, id) {
+    this.screenTriggers[card].trigger({ screen: this.screenLabel(id), screen_id: id }, { id }).catch(this.error);
+  }
+
+  forgetScreenState(id) {
+    this.homey.clearTimeout(this.screenReports.get(id)?.timer);
+    this.screenReports.delete(id);
+    delete this.screenStates[id];
+    this.homey.settings.set('screenStates', this.screenStates);
   }
 
   // ----- Show a dashboard (flow card) -----
