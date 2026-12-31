@@ -50,6 +50,11 @@ dialog.device-sheet {
   color-scheme: dark;
   overflow: hidden;
 }
+/* As tall as the web app's, up to the full height for a long list (less the header and tabs, 130px). */
+dialog.device-sheet.is-compact { height: fit-content; min-height: min(530px, calc(100dvh - 32px)); max-height: min(760px, calc(100dvh - 32px)); }
+dialog.device-sheet.is-compact[open] { display: flex; }
+.is-compact .sheet-inner { flex: 1; min-width: 0; height: auto; }
+.is-compact .sheet-grid { max-height: calc(min(760px, 100dvh - 32px) - 130px); }
 dialog.device-sheet::backdrop { background: rgb(0 0 0 / 0.55); }
 .sheet-tint { position: absolute; inset: 0; background: linear-gradient(180deg, var(--tint-start, transparent), var(--tint-stop, transparent)); opacity: 0; transition: opacity var(--motion-normal) ease-in-out; pointer-events: none; }
 .sheet-inner { position: relative; display: flex; flex-direction: column; height: 100%; }
@@ -93,6 +98,26 @@ dialog.device-sheet::backdrop { background: rgb(0 0 0 / 0.55); }
 .lock-button:active { transform: scale(0.96); }
 .lock-button:disabled { opacity: 0.4; cursor: default; }
 .lock-label { font-size: 17px; font-weight: 700; }
+
+/* Sensor readings (three to a row) and buttons (two to a row), as in the web app; they scroll when they don't fit. */
+.sheet-body:has(.sheet-grid) { padding-block: 0; }
+.sheet-grid { display: flex; flex-wrap: wrap; justify-content: center; width: 100%; max-height: 100%; overflow-y: auto; overscroll-behavior: contain; }
+.sheet-sensor { display: flex; flex-direction: column; align-items: center; width: calc(100% / 3); min-height: 136px; padding: 25px 2px; text-align: center; }
+.sheet-sensor .mask-icon { width: 40px; height: 40px; }
+.sheet-sensor-value { max-width: 100%; margin-top: 8px; font-size: 16px; font-weight: 700; line-height: 20px; overflow-wrap: anywhere; }
+.sheet-cell-label { max-width: 100%; color: rgb(255 255 255 / 0.75); font-size: 13px; line-height: 18px; text-align: center; overflow-wrap: anywhere; }
+.sheet-sensor.is-alarm, .sheet-sensor.is-alarm .sheet-cell-label { animation: sheet-alarm 0.75s linear infinite alternate; }
+@keyframes sheet-alarm { to { color: #ff3b30; } }
+@media (prefers-reduced-motion: reduce) {
+  .sheet-sensor.is-alarm, .sheet-sensor.is-alarm .sheet-cell-label { color: #ff3b30; animation: none; }
+}
+.sheet-buttons { padding: 0 52px; }
+.sheet-button-cell { display: flex; flex-direction: column; align-items: center; gap: 8px; width: 50%; padding: 8px 4px; }
+.sheet-button { position: relative; display: grid; place-items: center; width: 100px; height: 100px; padding: 0; border: 0; border-radius: 50%; background: rgb(0 0 0 / 0.5); color: #ffffff; cursor: pointer; overflow: hidden; transition: background-color var(--motion-fast), color var(--motion-fast); }
+.sheet-button .mask-icon { width: 32px; height: 32px; }
+.is-single .sheet-button .mask-icon { width: 48px; height: 48px; }
+.sheet-button.is-on, .sheet-button:active { background: #ffffff; color: var(--homey-green); }
+.sheet-button:disabled { opacity: 0.4; cursor: default; }
 
 /* Thermostat dial (sizes in the dial's own 400-unit coordinates). */
 .dial { width: min(340px, 100%); height: auto; overflow: visible; touch-action: none; user-select: none; -webkit-user-select: none; }

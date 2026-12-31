@@ -1,15 +1,28 @@
-// Device controls sheet (power, slider, colour, up/stop/down), mirroring the Homey web app.
+// Device controls sheet (power, slider, colour, up/stop/down, buttons, sensors), mirroring the Homey web app.
 
 import { clamp, hexToHsv, lightHex, lightMode, lighten, temperatureSelectorColor } from '../color.js';
-import { groupMembers, isClass, setCapability, watchDevice } from '../devices.js';
+import { groupMembers, isClass, putCapability, setCapability, watchDevice } from '../devices.js';
 import { el, maskIcon, pulse } from '../dom.js';
 import { BACK_ICON, CHEVRON_DOWN } from '../icons.js';
+import { SENSOR_CAPABILITY_ICONS } from '../icons/capability-icons.js';
 import { CONTROL_ICONS } from '../icons/control-icons.js';
 import { state } from '../state.js';
+import { formatSensorValue, sensorStyle } from '../widgets/sensors.js';
 
-const SHEET_COMPONENTS = ['thermostat', 'toggle', 'slider', 'color', 'ternary'];
+const SHEET_COMPONENTS = ['thermostat', 'toggle', 'slider', 'color', 'ternary', 'button', 'sensor'];
 
-const SHEET_TAB_LABELS = { thermostat: 'Temperature', toggle: 'Power', slider: 'Level', color: 'Colour', ternary: 'Position' };
+// Controls that use the sheet's full height; without them it is shorter and grows with its content.
+const TALL_COMPONENTS = ['slider', 'color', 'ternary'];
+
+const SHEET_TAB_LABELS = {
+  thermostat: 'Temperature',
+  toggle: 'Power',
+  slider: 'Level',
+  color: 'Colour',
+  ternary: 'Position',
+  button: 'Buttons',
+  sensor: 'Sensors',
+};
 
 const COLOR_PRESETS = {
   color: ['#FF0000', '#FE7023', '#FFC836', '#D4FF42', '#1EFE43', '#12D3FC', '#004EF9', '#E80FF9'],
@@ -109,6 +122,7 @@ export function openDeviceSheet(initialDevice) {
       return tab;
     }));
     tabs.hidden = components.length < 2;
+    dialog.classList.toggle('is-compact', !components.some((component) => TALL_COMPONENTS.includes(component.id)));
     stop = watchDevice(device, refresh);
     const start = device.ui?.components?.[device.ui.componentsStartAt ?? 0];
     show(components.find((component) => component.id === start?.id) ?? components[0]);
@@ -318,6 +332,18 @@ function thermostatPanel(body, device, component, refresh) {
   };
 }
 
+// Like the web app: Homey's icon for a capability it knows, else the one its app gave it (served by Homey).
+const ownIcon = (capability) => (capability.iconObj?.url ? `${state.client.base}${capability.iconObj.url}` : null);
+
+function sensorIcon(id, capability) {
+  const base = id.split('.')[0];
+  const alarm = CONTROL_ICONS.alarms[base];
+  if (alarm) return capability.value === true ? alarm.active : alarm.default;
+  if (SENSOR_CAPABILITY_ICONS[base]) return sensorStyle(id, capability.value).icon;
+  const fallback = base.startsWith('alarm_') ? sensorIcon('alarm_generic', { value: capability.value }) : sensorStyle(id).icon;
+  return ownIcon(capability) ?? fallback;
+}
+
 const SHEET_PANELS = {
   thermostat: thermostatPanel,
 
@@ -340,6 +366,62 @@ const SHEET_PANELS = {
       button.classList.toggle('is-on', capability.value === true);
       button.setAttribute('aria-pressed', String(capability.value === true));
       button.disabled = device.available === false;
+    };
+    update();
+    return { update };
+  },
+
+  button(body, device, component, refresh) {
+    const grid = el('div', 'sheet-grid sheet-buttons');
+    const buttons = component.capabilities.filter((id) => device.capabilitiesObj[id]).map((id) => {
+      const capability = device.capabilitiesObj[id];
+      const cell = el('div', 'sheet-button-cell');
+      const button = el('button', 'sheet-button');
+      button.type = 'button';
+      button.setAttribute('aria-label', capability.title ?? id);
+      button.append(maskIcon(ownIcon(capability) ?? CONTROL_ICONS.tabs.button));
+      button.addEventListener('click', () => {
+        pulse(button);
+        // Most buttons have no state and are only pressed (keeping a value would leave them looking on).
+        if (capability.getable === false) putCapability(device, id, true);
+        else setCapability(device, id, !capability.value, refresh);
+      });
+      cell.append(button, el('div', 'sheet-cell-label', capability.title ?? id));
+      grid.append(cell);
+      return { button, capability };
+    });
+    grid.classList.toggle('is-single', buttons.length === 1);
+    body.append(grid);
+
+    const update = () => {
+      for (const { button, capability } of buttons) {
+        button.classList.toggle('is-on', capability.getable !== false && capability.value === true);
+        button.disabled = device.available === false || capability.setable === false;
+      }
+    };
+    update();
+    return { update };
+  },
+
+  sensor(body, device, component) {
+    const grid = el('div', 'sheet-grid');
+    const cells = component.capabilities.filter((id) => device.capabilitiesObj[id]).map((id) => {
+      const capability = device.capabilitiesObj[id];
+      const cell = el('div', 'sheet-sensor');
+      const icon = maskIcon(sensorIcon(id, capability));
+      const value = el('div', 'sheet-sensor-value');
+      cell.append(icon, value, el('div', 'sheet-cell-label', capability.title ?? id));
+      grid.append(cell);
+      return { id, capability, cell, icon, value };
+    });
+    body.append(grid);
+
+    const update = () => {
+      for (const { id, capability, cell, icon, value } of cells) {
+        value.textContent = formatSensorValue(capability);
+        icon.style.setProperty('--icon', `url("${sensorIcon(id, capability)}")`);
+        cell.classList.toggle('is-alarm', id.startsWith('alarm_') && capability.value === true);
+      }
     };
     update();
     return { update };
