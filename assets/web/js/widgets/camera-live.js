@@ -19,6 +19,10 @@ const KEEP_ALIVE = 30_000; // Homey drops a stream after two minutes without one
 const RETRY = 10_000;
 const OVERLAY_SHOWN = 4000; // How long the name and buttons stay over a live picture.
 
+// iPads and iPhones put their own player controls over full screen and keep the taps, so there the picture fills the page
+// instead (as a popover, above everything else).
+const FILLS_PAGE = navigator.maxTouchPoints > 0 && 'GestureEvent' in window && 'showPopover' in HTMLElement.prototype;
+
 // video id → shared stream, while any widget shows it.
 const streams = new Map();
 
@@ -163,7 +167,7 @@ export function mountCameraLive({ body, widget }) {
   const snapshot = device.images?.find((image) => image.type === 'camera')?.imageObj?.url;
   if (snapshot && streams.get(videoId)?.status !== '') player.poster = `${state.client.base}${snapshot}?v=${Date.now()}`;
   // Like the app: the name and the stream's title over the picture, a red "Live" once it plays, a full-screen button.
-  // A few seconds later only the picture is left; a tap or the mouse brings them back.
+  // A few seconds later only the picture is left; the mouse brings them back, or entering or leaving full screen.
   const overlay = el('div', 'camera-overlay');
   overlay.append(el('div', 'camera-name', `${widget.title ?? device.name} - ${video.title ?? 'Live'}`));
   const status = el('button', 'camera-status');
@@ -171,8 +175,10 @@ export function mountCameraLive({ body, widget }) {
   overlay.append(status);
   const fullscreen = el('button', 'camera-fullscreen');
   fullscreen.type = 'button';
-  // The same button leaves full screen again: a kiosk has no Esc key.
-  const isFullscreen = () => (document.fullscreenElement ?? document.webkitFullscreenElement) === frame;
+  if (FILLS_PAGE) frame.popover = 'manual';
+  const isFullscreen = () => (FILLS_PAGE
+    ? frame.matches(':popover-open')
+    : (document.fullscreenElement ?? document.webkitFullscreenElement) === frame);
   let live = false;
   let hideTimer = null;
   const showOverlay = () => {
@@ -180,7 +186,6 @@ export function mountCameraLive({ body, widget }) {
     frame.classList.remove('is-bare');
     if (live) hideTimer = setTimeout(() => frame.classList.add('is-bare'), OVERLAY_SHOWN);
   };
-  frame.addEventListener('click', showOverlay);
   frame.addEventListener('pointermove', (event) => event.pointerType === 'mouse' && showOverlay());
   const onFullscreenChange = () => {
     fullscreen.innerHTML = isFullscreen() ? COLLAPSE_ICON : EXPAND_ICON;
@@ -188,8 +193,14 @@ export function mountCameraLive({ body, widget }) {
     showOverlay();
   };
   onFullscreenChange();
-  fullscreen.addEventListener('click', () => {
-    if (isFullscreen()) {
+  // A tap on a live picture (or the button, live or not) opens it full screen; there, a tap anywhere returns to the
+  // dashboard: a kiosk has no Esc key.
+  frame.addEventListener('click', (event) => {
+    if (!isFullscreen() && !live && !fullscreen.contains(event.target)) return;
+    if (FILLS_PAGE) {
+      frame.togglePopover();
+      onFullscreenChange();
+    } else if (isFullscreen()) {
       if (document.exitFullscreen) document.exitFullscreen().catch(() => {});
       else document.webkitExitFullscreen?.();
     } else if (frame.requestFullscreen) frame.requestFullscreen().catch(() => {});
@@ -207,6 +218,7 @@ export function mountCameraLive({ body, widget }) {
     // Anything but "Live" stays; it says why there is no picture.
     if (live === !text) return;
     live = !text;
+    frame.classList.toggle('is-openable', live);
     showOverlay();
   };
   let shared = null;
@@ -225,7 +237,12 @@ export function mountCameraLive({ body, widget }) {
     unsubscribe = shared.subscribe(update);
   };
 
-  status.addEventListener('click', play);
+  status.addEventListener('click', (event) => {
+    if (live || isFullscreen()) return;
+    // Only starts the stream: another widget may already have it live, and the tap would open it full screen.
+    event.stopPropagation();
+    play();
+  });
   if (widget.data?.autoplay === false) {
     showStatus('Play live video');
   } else {

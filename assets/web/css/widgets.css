@@ -479,7 +479,7 @@ dialog.timeline-dialog::backdrop { background: rgb(0 0 0 / 0.5); }
 .camera-overlay { position: absolute; inset: auto 0 0 0; padding: 40px 72px 14px 18px; background: linear-gradient(transparent, rgb(0 0 0 / 0.55)); color: #ffffff; pointer-events: none; }
 .camera-name { font-size: 19px; font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .camera-status { display: inline-flex; align-items: center; gap: 6px; padding: 0; border: 0; background: none; color: inherit; font: inherit; font-size: 15px; pointer-events: auto; cursor: pointer; }
-.camera-status.is-live { cursor: default; }
+.camera-live.is-openable { cursor: pointer; }
 .camera-status.is-live::before { content: ""; width: 9px; height: 9px; border-radius: 50%; background: #ff3b30; }
 .camera-fullscreen { position: absolute; right: 14px; bottom: 14px; display: grid; place-items: center; width: 46px; height: 46px; padding: 0; border: 0; border-radius: 50%; background: rgb(255 255 255 / 0.22); color: #ffffff; cursor: pointer; }
 .camera-fullscreen svg { width: 22px; height: 22px; }
@@ -487,6 +487,11 @@ dialog.timeline-dialog::backdrop { background: rgb(0 0 0 / 0.5); }
 .camera-live.is-bare .camera-overlay, .camera-live.is-bare .camera-fullscreen:not(:focus-visible) { opacity: 0; }
 .camera-live.is-bare .camera-status, .camera-live.is-bare .camera-fullscreen { pointer-events: none; }
 .camera-live:fullscreen video, .camera-live:-webkit-full-screen video { width: 100%; height: 100%; aspect-ratio: auto; object-fit: contain; }
+/* Filling the page on an iPad or iPhone; its place on the board stays open meanwhile. */
+:where(.camera-live[popover]) { display: block; inset: auto; width: auto; height: auto; margin: 0; padding: 0; border: 0; color: inherit; }
+.camera-live:popover-open { position: fixed; inset: 0; width: 100%; height: 100%; max-width: none; max-height: none; border-radius: 0; background: #000000; touch-action: none; }
+.camera-live:popover-open video { width: 100%; height: 100%; aspect-ratio: auto; object-fit: contain; }
+.widget-body:has(> .camera-live:popover-open) { aspect-ratio: 16 / 9; }
 .energy-prices .prices-now { font-size: 28px; font-weight: 700; font-variant-numeric: tabular-nums; }
 .prices-bars { display: flex; align-items: flex-end; gap: 2px; height: 90px; margin: 14px 0 8px; }
 .prices-bar { flex: 1; min-width: 2px; border-radius: 2px; background: var(--grid); }
