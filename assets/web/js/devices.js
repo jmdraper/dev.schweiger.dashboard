@@ -32,7 +32,7 @@ export function lockState(device) {
 
 // Mirrors the mobile tiles: an offline device says so; climate devices show their temperature, even when off;
 // on/off devices show On (with dim level) or Off, even with a power reading as indicator; a lock whether it is locked;
-// others their UI indicator, and without one a blind or window how far it is open.
+// others their UI indicator (an alarm only while it is on), and without one a blind or window how far it is open.
 export function deviceStatus(device) {
   if (device.available === false) return 'No Response';
   const capabilities = device.capabilitiesObj ?? {};
@@ -44,7 +44,9 @@ export function deviceStatus(device) {
   }
   const lock = lockState(device);
   if (lock) return lock === 'locked' ? 'Locked' : 'Unlocked';
-  if (device.uiIndicator && capabilities[device.uiIndicator]) return formatCapability(capabilities[device.uiIndicator]);
+  const indicator = capabilities[device.uiIndicator];
+  if (device.uiIndicator?.startsWith('alarm_') && indicator?.value === false) return '';
+  if (indicator) return formatCapability(indicator);
   if (capabilities.windowcoverings_set?.value != null) return formatCapability(capabilities.windowcoverings_set);
   return '';
 }
