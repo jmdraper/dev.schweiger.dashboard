@@ -1,13 +1,19 @@
 // Screens: each browser keeps a random id of its own, so the app can name it ("Hallway tablet") and flow cards can aim
 // at it. The id survives reloads and Settings → Forget. The name is given when the browser is approved and changed in
 // the app's settings in the Homey app. A browser without storage (private mode) has no id and only follows flow cards
-// aimed at all screens. Only when served by the app.
+// aimed at all screens. It also reports whether it is on, for the flow cards about that. Only when served by the app.
 
 import { APP_ID, servedByHomey } from './config.js';
 import { subscribe } from './realtime.js';
 import { STORAGE_KEY, state } from './state.js';
 
 const SCREEN_KEY = `${STORAGE_KEY}:screen`;
+
+// While visible, a beat this often; a report that didn't get through is tried again sooner (on waking, Wi-Fi takes a
+// moment). Touches are reported at most once a minute.
+const BEAT = 30_000;
+const RETRY = 3000;
+const TOUCH_EVERY = 60_000;
 
 let id; // Read once; null without storage.
 
@@ -56,13 +62,53 @@ export function browserName() {
 export async function registerScreen() {
   if (!servedByHomey || screenId() == null) return;
   try {
-    const { name } = await state.client.api('POST', `/api/app/${APP_ID}/screen-hello`, {
+    const { name, sleepMinutes } = await state.client.api('POST', `/api/app/${APP_ID}/screen-hello`, {
       token: state.client.token, id: screenId(), name: browserName(),
     });
     state.screenName = name;
+    state.sleepMinutes = sleepMinutes;
   } catch (error) {
     console.info(`Screen: ${error.message}`);
   }
+}
+
+// keepalive: a report sent while the page is being hidden still gets out.
+function report(event) {
+  return state.client.api('POST', `/api/app/${APP_ID}/screen-state`, {
+    token: state.client.token, id: screenId(), event, at: Date.now(),
+  }, { keepalive: true, signal: AbortSignal.timeout(10_000) });
+}
+
+let watching = false;
+let saidVisible = false;
+let nextReport = null;
+let touchSaidAt = 0;
+
+async function reportVisible() {
+  clearTimeout(nextReport);
+  if (document.visibilityState !== 'visible') return;
+  const arrived = await report(saidVisible ? 'beat' : 'visible').then(() => true, () => false);
+  if (document.visibilityState !== 'visible') return;
+  saidVisible ||= arrived;
+  clearTimeout(nextReport);
+  nextReport = setTimeout(reportVisible, arrived ? BEAT : RETRY);
+}
+
+function watchVisibility() {
+  watching = true;
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'visible') return reportVisible();
+    clearTimeout(nextReport);
+    saidVisible = false;
+    report('hidden').catch(() => {});
+  });
+  reportVisible();
+}
+
+export function reportTouch() {
+  if (!watching || Date.now() - touchSaidAt < TOUCH_EVERY) return;
+  touchSaidAt = Date.now();
+  report('touch').catch(() => {});
 }
 
 // Needs the client and the realtime connection. Keeps the name current when it is changed in the Homey app.
@@ -72,6 +118,8 @@ export function watchScreen() {
     // Forgotten while open, it has no name until the next load adds it back under its browser name.
     const self = Array.isArray(screens) ? screens.find((screen) => screen.id === screenId()) : null;
     state.screenName = self?.name ?? null;
+    state.sleepMinutes = self?.sleepMinutes ?? 0;
   });
-  registerScreen();
+  // The app ignores reports of a screen it doesn't know.
+  registerScreen().then(watchVisibility);
 }

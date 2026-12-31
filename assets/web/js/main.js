@@ -8,11 +8,13 @@ import { $, darkQuery, el } from './dom.js';
 import { DASHBOARD_ICON } from './icons.js';
 import { createClient } from './homey-api.js';
 import { fetchHighlight, isHighlightOpen, showHighlight, watchHighlight } from './highlight.js';
-import { initKiosk, isKiosk, kioskHome, resetIdle, screenState, setKiosk, settleKioskHome } from './kiosk.js';
+import {
+  initKiosk, isKiosk, isLetSleep, kioskHome, letScreenSleep, resetIdle, screenState, setKiosk, settleKioskHome, sleepsIn,
+} from './kiosk.js';
 import { createPairing } from './pairing.js';
 import { createRealtime, loadScript } from './realtime.js';
 import { redrawWidgets, renderDashboard, updateBoard } from './render.js';
-import { registerScreen, screenId, watchScreen } from './screen.js';
+import { registerScreen, reportTouch, screenId, watchScreen } from './screen.js';
 import { STORAGE_KEY, params, state } from './state.js';
 import { checkForUpdate, watchUpdates } from './updates.js';
 import { loadWidgetModes, watchWidgetModes } from './widget-modes.js';
@@ -118,6 +120,9 @@ function watchHomey() {
       resetIdle();
       showDashboard(data?.dashboardId);
     });
+    state.realtime.on(`homey:app:${APP_ID}`, 'let-sleep', (data) => {
+      if (data?.screenId === 'all' || data?.screenId === screenId()) letScreenSleep();
+    });
   }
   // A widget on this dashboard that is to run another way (sandboxed, with storage or trusted) is loaded again.
   watchWidgetModes(redrawWidgets);
@@ -179,6 +184,25 @@ function kioskIdle() {
   if (home && home !== state.dashboardId && state.dashboards[home] && !isHighlightOpen()) showDashboard(home);
 }
 
+// Whether the screen is being kept on, and until when.
+function keptOnText() {
+  const kept = screenState();
+  if (kept === 'on') {
+    const left = sleepsIn();
+    if (left != null) return `The screen is being kept on. Without a touch, it will be let go in ${Math.max(1, Math.ceil(left / 60_000))} min.`;
+    return state.sleepMinutes > 0 && isHighlightOpen() ? 'The screen is being kept on while a highlight is open.' : 'The screen is being kept on.';
+  }
+  if (kept === 'off' && isLetSleep()) return 'The screen may sleep now. A tap keeps it on again.';
+  return {
+    off: "The browser isn't keeping the screen on right now (it may need a tap first, or power saving refuses it).",
+    insecure: "Opened over plain HTTP, the browser can't keep the screen on; use the https address.",
+    unsupported: "This browser can't keep the screen on.",
+  }[kept];
+}
+setInterval(() => {
+  if ($('setup').open) $('kiosk-screen').textContent = keptOnText();
+}, 5000);
+
 function openSetup(errorText) {
   const config = state.config ?? {};
   showSetupMode(servedByHomey && !config.token ? 'pairing' : 'key');
@@ -193,12 +217,7 @@ function openSetup(errorText) {
   $('fit-toggle').checked = isFit();
   $('kiosk-toggle').checked = isKiosk();
   $('kiosk-screen').hidden = !isKiosk();
-  $('kiosk-screen').textContent = {
-    on: 'The screen is being kept on.',
-    off: "The browser isn't keeping the screen on right now (it may need a tap first, or power saving refuses it).",
-    insecure: "Opened over plain HTTP, the browser can't keep the screen on; use the https address.",
-    unsupported: "This browser can't keep the screen on.",
-  }[screenState()];
+  $('kiosk-screen').textContent = keptOnText();
   const dashboards = Object.values(state.dashboards).sort((a, b) => a.name.localeCompare(b.name));
   $('kiosk-dashboard').replaceChildren(...dashboards.map((dashboard) => {
     const option = el('option', null, dashboard.name);
@@ -367,7 +386,7 @@ async function boot() {
   }
 }
 
-initKiosk({ onHold: openUnlock, onIdle: kioskIdle });
+initKiosk({ onHold: openUnlock, onIdle: kioskIdle, onTouch: reportTouch, isHighlightOpen });
 initFit();
 initEditMode();
 boot();

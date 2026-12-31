@@ -85,7 +85,7 @@
       "method": "GET",
       "path": "/screens"
     },
-    "renameScreen": {
+    "changeScreen": {
       "method": "PUT",
       "path": "/screens/:id"
     },
@@ -96,6 +96,11 @@
     "screenHello": {
       "method": "POST",
       "path": "/screen-hello",
+      "public": true
+    },
+    "reportScreen": {
+      "method": "POST",
+      "path": "/screen-state",
       "public": true
     },
     "userPhotos": {

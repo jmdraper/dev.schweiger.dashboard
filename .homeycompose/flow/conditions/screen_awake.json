@@ -1,0 +1,23 @@
+{
+  "title": {
+    "en": "Screen !{{is|isn't}} awake"
+  },
+  "titleFormatted": {
+    "en": "[[screen]] !{{is|isn't}} awake"
+  },
+  "hint": {
+    "en": "Whether that screen (or any screen) is showing the dashboard right now. One that stopped responding doesn't count."
+  },
+  "args": [
+    {
+      "type": "autocomplete",
+      "name": "screen",
+      "title": {
+        "en": "Screen"
+      },
+      "placeholder": {
+        "en": "Any screen"
+      }
+    }
+  ]
+}
