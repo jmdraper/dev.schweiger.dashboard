@@ -311,6 +311,9 @@ dialog.zone-sheet::backdrop, dialog.widget-settings::backdrop { background: rgb(
 /* 100%, not 100vw: the window less its scrollbar, which the page behind keeps showing otherwise. */
 .highlight-backdrop.is-fullscreen.is-fill { background: #000000; }
 .widget.highlight.is-fullscreen.is-fill { box-sizing: border-box; display: flex; flex-direction: column; width: 100%; height: 100%; margin: 0; padding: 0; background: #000000; }
+/* A full-screen live camera closes with a tap anywhere, as when it was opened by hand. */
+.highlight.is-fullscreen:has(.camera-live) .highlight-close { display: none; }
+.editing .board .highlight .widget-edit { display: none; }
 .highlight.is-fill .highlight-close { background: rgb(0 0 0 / 0.45); color: #ffffff; }
 .is-fullscreen.is-fill .widget-title { display: none; }
 .is-fullscreen.is-fill .widget-body { flex: 1; min-height: 0; }

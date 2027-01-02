@@ -287,15 +287,20 @@ export function mountCameraLive({ body, widget }) {
   };
   frame.addEventListener('pointermove', (event) => event.pointerType === 'mouse' && showOverlay());
   const onFullscreenChange = () => {
-    fullscreen.innerHTML = isFullscreen() ? COLLAPSE_ICON : EXPAND_ICON;
-    fullscreen.setAttribute('aria-label', isFullscreen() ? 'Exit full screen' : 'Full screen');
+    const filling = isFullscreen() || isHighlighted(frame);
+    fullscreen.innerHTML = filling ? COLLAPSE_ICON : EXPAND_ICON;
+    fullscreen.setAttribute('aria-label', filling ? 'Exit full screen' : 'Full screen');
     showOverlay();
   };
   onFullscreenChange();
   // A tap on a live picture (or the button, live or not) opens it full screen; there, a tap anywhere returns to the
-  // dashboard: a kiosk has no Esc key.
+  // dashboard: a kiosk has no Esc key. The same when a flow put it there (a full-screen highlight), or a swipe from one.
   frame.addEventListener('click', (event) => {
     if (Date.now() - swipedAt < 400) return; // The end of a swipe, not a tap.
+    if (isHighlighted(frame) || (isFullscreen() && frame.classList.contains('is-over-highlight'))) {
+      document.dispatchEvent(new CustomEvent('close-highlight'));
+      return;
+    }
     if (!isFullscreen() && !live && !fullscreen.contains(event.target)) return;
     if (FILLS_PAGE) {
       frame.classList.remove('is-over-highlight');
@@ -326,6 +331,7 @@ export function mountCameraLive({ body, widget }) {
   }
   // A highlight can close it too.
   if (FILLS_PAGE) frame.addEventListener('toggle', onFullscreenChange);
+  document.addEventListener('highlight-changed', onFullscreenChange);
   document.addEventListener('fullscreenchange', onFullscreenChange);
   document.addEventListener('webkitfullscreenchange', onFullscreenChange);
   frame.append(player, still, overlay, fullscreen);
@@ -375,6 +381,7 @@ export function mountCameraLive({ body, widget }) {
     cameras.delete(frame);
     clearTimeout(hideTimer);
     document.removeEventListener('cameras-rest', onRest);
+    document.removeEventListener('highlight-changed', onFullscreenChange);
     document.removeEventListener('fullscreenchange', onFullscreenChange);
     document.removeEventListener('webkitfullscreenchange', onFullscreenChange);
     unsubscribe?.();
