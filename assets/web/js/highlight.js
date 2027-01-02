@@ -32,6 +32,9 @@ let current = null; // What the app says this screen shows: { id, target, dashbo
 let shown = null;
 let generation = 0;
 
+// A live camera shows by this whether it fills the screen (widgets/camera-live.js).
+const announce = () => document.dispatchEvent(new CustomEvent('highlight-changed'));
+
 const resizes = new ResizeObserver(() => fit());
 
 function findWidget({ dashboardId, widgetId }) {
@@ -61,6 +64,7 @@ function drop() {
     cleanup?.();
     section.remove();
   }
+  announce();
 }
 
 function hide() {
@@ -150,6 +154,7 @@ export async function showHighlight() {
   section.append(closeButton);
   section.setAttribute('popover', 'manual');
   section.showPopover();
+  announce();
   resizes.observe(section);
   fit();
 }
@@ -187,6 +192,8 @@ export function watchHighlight() {
   if (!servedByHomey) return;
   closeButton.innerHTML = CLOSE_ICON;
   closeButton.addEventListener('click', closeEverywhere);
+  // A tap on a full-screen live camera, which has no close button, as when it was opened by hand.
+  document.addEventListener('close-highlight', closeEverywhere);
   // Unless a sheet opened from the widget is on top: Escape closes that.
   addEventListener('keydown', (event) => {
     if (event.key === 'Escape' && shown != null && document.querySelector('dialog[open]') == null) closeEverywhere();
