@@ -490,6 +490,30 @@
       },
       {
         "title": {
+          "en": "Keep screen on"
+        },
+        "titleFormatted": {
+          "en": "Keep [[screen]] on"
+        },
+        "hint": {
+          "en": "Keeps that screen (or every known one) on until \"Let screen sleep\", for at most 30 minutes unless this card runs again. It doesn't wake a screen that is off. For kiosk mode; on an iPad, the dashboard must have been tapped once since it loaded, or Safari won't allow it."
+        },
+        "args": [
+          {
+            "type": "autocomplete",
+            "name": "screen",
+            "title": {
+              "en": "Screen"
+            },
+            "placeholder": {
+              "en": "All screens"
+            }
+          }
+        ],
+        "id": "keep_screen_on"
+      },
+      {
+        "title": {
           "en": "Let screen sleep"
         },
         "titleFormatted": {

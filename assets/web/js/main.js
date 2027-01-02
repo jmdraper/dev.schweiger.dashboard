@@ -9,7 +9,8 @@ import { DASHBOARD_ICON } from './icons.js';
 import { createClient } from './homey-api.js';
 import { fetchHighlight, isHighlightOpen, showHighlight, watchHighlight } from './highlight.js';
 import {
-  initKiosk, isKiosk, isLetSleep, kioskHome, letScreenSleep, resetIdle, screenState, setKiosk, settleKioskHome, sleepsIn,
+  initKiosk, isKeptOn, isKiosk, isLetSleep, keepScreenOnByFlow, keptOnFor, kioskHome, letScreenSleep, resetIdle, screenState,
+  setKiosk, settleKioskHome, sleepsIn,
 } from './kiosk.js';
 import { createPairing } from './pairing.js';
 import { createRealtime, loadScript } from './realtime.js';
@@ -123,6 +124,9 @@ function watchHomey() {
     state.realtime.on(`homey:app:${APP_ID}`, 'let-sleep', (data) => {
       if (data?.screenId === 'all' || data?.screenId === screenId()) letScreenSleep();
     });
+    state.realtime.on(`homey:app:${APP_ID}`, 'keep-on', (data) => {
+      if (data?.screenId === 'all' || data?.screenId === screenId()) keepScreenOnByFlow(data.keptOnFor);
+    });
   }
   // A widget on this dashboard that is to run another way (sandboxed, with storage or trusted) is loaded again.
   watchWidgetModes(redrawWidgets);
@@ -188,6 +192,7 @@ function kioskIdle() {
 function keptOnText() {
   const kept = screenState();
   if (kept === 'on') {
+    if (isKeptOn()) return `Kept on by a Flow (until let sleep, at most ${Math.ceil(keptOnFor() / 60_000)} min).`;
     const left = sleepsIn();
     if (left != null) return `The screen is being kept on. Without a touch, it will be let go in ${Math.max(1, Math.ceil(left / 60_000))} min.`;
     return state.sleepMinutes > 0 && isHighlightOpen() ? 'The screen is being kept on while a highlight is open.' : 'The screen is being kept on.';
